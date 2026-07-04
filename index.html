@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Office ID Cards - Strict Side by Side</title>
+    <style>
+        /* A4 পেজ ও শতভাগ ১ পেজে ফোর্স করার গ্লোবাল নিয়ম */
+        @page {
+            size: A4;
+            margin: 0mm !important;
+        }
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 210mm;
+            font-family: 'Siyam Rupali', 'Nikosh', 'Kalpurush', Arial, sans-serif;
+            background-color: #f0f2f5;
+        }
+        
+        /* কন্ট্রোল বার (প্রিন্ট এবং ফন্ট অপশন বাটন) */
+        .control-bar {
+            width: 100%;
+            max-width: 210mm;
+            margin: 0 auto;
+            background-color: #ffffff;
+            padding: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .control-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .control-left label {
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+        }
+        .font-select {
+            padding: 6px 12px;
+            font-size: 14px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            outline: none;
+            cursor: pointer;
+        }
+        .control-right {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-add {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            font-size: 14px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .btn-print {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            font-size: 14px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        /* A4 পেজ কন্টেইনার */
+        .page-container {
+            width: 210mm;
+            height: 297mm;
+            margin: 10px auto;
+            background-color: #ffffff;
+            padding: 20mm 5mm;
+            position: relative;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            page-break-after: always; /* প্রিন্ট করার সময় যেন অটোমেটিক নতুন পেজে যায় */
+        }
+
+        /* গ্রিড লেআউট - কার্ডগুলোকে যেকোনো স্ক্রিনেই বা গিটহাবে জোর করে ২x২ রাখার নিয়ম */
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr); /* সবসময় পাশাপাশি ২টি কার্ড থাকবে */
+            width: 184mm;
+            margin: 0 auto;
+            border: 1.5px dashed #b3b3b3; /* কাটার জন্য পুরো ব্লকের চারপাশের ধূসর দাগ */
+        }
+
+        /* কার্ড ব্লক */
+        .card-block {
+            text-align: center;
+            width: 92mm; /* ১৮৪ মিমি এর অর্ধেক */
+            padding: 5mm 3mm; /* কার্ডের চারপাশের স্পেস */
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* কাটার দাগ সমূহের সঠিক পজিশন */
+        /* ১ম ও ৩য় (বিজোড়) কার্ডের ডান পাশে খাড়া দাগ */
+        .card-grid .card-block:nth-child(odd)::after {
+            content: "";
+            position: absolute;
+            right: 0;
+            top: 0;
+            height: 100%;
+            border-right: 1.5px dashed #b3b3b3;
+        }
+        /* ১ম ও ২য় কার্ডের নিচে আড়াআড়ি দাগ */
+        .card-grid .card-block:nth-child(1),
+        .card-grid .card-block:nth-child(2) {
+            border-bottom: 1.5px dashed #b3b3b3;
+        }
+        /* ৪টির বেশি কার্ড হলে পরের সারির নিচের দাগ হ্যান্ডেল করার জন্য */
+        .card-grid .card-block.border-bottom-dash {
+            border-bottom: 1.5px dashed #b3b3b3;
+        }
+
+        .card-label {
+            font-size: 10px;
+            color: #777777;
+            margin-top: 4px;
+        }
+        
+        /* স্ট্যান্ডার্ড আইডি কার্ড সাইজ: 86mm x 54mm */
+        .id-card {
+            width: 86mm;
+            height: 54mm;
+            border: 1px solid #999999;
+            border-radius: 4px;
+            position: relative;
+            background-color: #ffffff;
+            overflow: hidden;
+            font-size: 8pt;
+            line-height: 1.2;
+            color: #000000;
+            text-align: left;
+        }
+        
+        /* সম্মুখ ভাগের (Front) ডিজাইন */
+        .header {
+            text-align: center;
+            background-color: #ffffff;
+            padding: 4px 2px;
+            border-bottom: 1px solid #cccccc;
+        }
+        .company-name {
+            font-size: 10.5pt;
+            font-weight: bold;
+            color: #000000;
+            margin: 0;
+            outline: none;
+        }
+        .company-address {
+            font-size: 6.5pt;
+            color: #444444;
+            margin: 1px 0 0 0;
+            outline: none;
+        }
+        .title-bar {
+            text-align: center;
+            margin: 2px 0;
+        }
+        .title-text {
+            font-size: 9pt;
+            font-weight: bold;
+            text-decoration: underline;
+        }
+        
+        /* ছবি আপলোডের বক্স */
+        .photo-box {
+            position: absolute;
+            top: 15mm;
+            right: 4mm;
+            width: 16mm;
+            height: 19mm;
+            border: 1px dashed #888888;
+            text-align: center;
+            background-color: #fafafa;
+            cursor: pointer;
+            overflow: hidden;
+        }
+        .photo-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+        .photo-text {
+            font-size: 6.5pt;
+            color: #999999;
+            display: block;
+            margin-top: 7mm;
+        }
+        .file-input {
+            display: none;
+        }
+        
+        /* তথ্য টেবিল */
+        .info-table {
+            width: 63mm;
+            margin-left: 3mm;
+            border-collapse: collapse;
+        }
+        .info-table td {
+            padding: 1px 2px;
+            vertical-align: middle;
+            font-size: 6.8pt;
+            height: 4.8mm;
+        }
+        .label {
+            font-weight: normal;
+            width: 17mm;
+        }
+        .colon {
+            width: 2mm;
+            text-align: center;
+        }
+        .value {
+            font-weight: bold;
+            color: #111111;
+            outline: none;
+        }
+        .value:focus, .company-name:focus, .company-address:focus {
+            background-color: #edf2f7;
+        }
+        
+        /* স্বাক্ষর অংশ */
+        .footer-signatures {
+            position: absolute;
+            bottom: 2mm;
+            width: 100%;
+            padding: 0 4mm;
+        }
+        .sig-left {
+            float: left;
+            width: 32mm;
+            text-align: center;
+            border-top: 0.5px solid #777777;
+            font-size: 5.5pt;
+            padding-top: 1px;
+        }
+        .sig-right {
+            float: right;
+            width: 35mm;
+            text-align: center;
+            border-top: 0.5px solid #777777;
+            font-size: 5.5pt;
+            padding-top: 1px;
+        }
+        
+        /* বিপরীত ভাগের (Back) ডিজাইন */
+        .back-info-table {
+            width: 82mm;
+            margin: 2mm auto;
+            border-collapse: collapse;
+        }
+        .back-info-table td {
+            padding: 1px 2px;
+            vertical-align: middle;
+            font-size: 6.5pt;
+            height: 4.2mm;
+        }
+        .back-label {
+            width: 21mm;
+        }
+        
+        .return-section {
+            text-align: center;
+            font-size: 6.2pt;
+            margin-top: 2mm;
+            padding: 0 3mm;
+            color: #222222;
+            line-height: 1.3;
+        }
+        .return-title {
+            font-weight: bold;
+        }
+        .return-company {
+            font-weight: bold;
+            font-size: 7.5pt;
+            margin: 1px 0;
+            outline: none;
+        }
+        .return-address {
+            font-size: 6.5pt;
+            outline: none;
+        }
+        
+        .bottom-banner {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background-color: #e2f0d9;
+            color: #2e5b2a;
+            text-align: center;
+            font-size: 6pt;
+            font-weight: bold;
+            padding: 3px 0;
+            border-top: 1px solid #c5e1a5;
+        }
+        
+        /* মোবাইল ব্রাউজারে পেজটি যেন ভেঙে না যায় এবং সুন্দরভাবে ফিট হয়ে থাকে */
+        @media screen and (max-width: 768px) {
+            body {
+                zoom: 0.48; /* মোবাইল স্ক্রিনের জন্য জুম অ্যাডজাস্টমেন্ট */
+            }
+            .control-bar {
+                max-width: 100%;
+                position: fixed;
+                top: 0;
+                left: 0;
+            }
+            .main-content {
+                margin-top: 60px;
+            }
+        }
+
+        /* প্রিন্ট লেআউট রুলস */
+        @media print {
+            html, body {
+                background-color: #ffffff;
+                width: 210mm !important;
+                zoom: 1 !important; /* প্রিন্ট করার সময় যেন জুম ১০০% থাকে */
+            }
+            .control-bar { display: none; }
+            .page-container { 
+                box-shadow: none; 
+                padding: 20mm 5mm !important; 
+                margin: 0mm auto 0mm auto !important; 
+                width: 210mm !important; 
+                height: 297mm !important;
+            }
+            .card-label { display: none !important; }
+            .card-block { page-break-inside: avoid !important; page-break-after: avoid !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="control-bar">
+    <div class="control-left">
+        <label for="fontChanger">ফন্ট পরিবর্তন:</label>
+        <select id="fontChanger" class="font-select" onchange="changeGlobalFont(this.value)">
+            <option value="'Siyam Rupali', sans-serif">Siyam Rupali</option>
+            <option value="'Nikosh', sans-serif">Nikosh</option>
+            <option value="'Kalpurush', sans-serif">Kalpurush</option>
+            <option value="Arial, sans-serif">Arial</option>
+            <option value="sans-serif">Default Bangla</option>
+        </select>
+    </div>
+    <div class="control-right">
+        <button class="btn-add" onclick="addNewIdCardPair()">নতুন আইডি কার্ড যোগ করুন</button>
+        <button class="btn-print" onclick="window.print()">প্রিন্ট করুন / PDF সেভ করুন</button>
+    </div>
+</div>
+
+<div class="main-content" id="pagesWrapper">
+    <div class="page-container" id="page-1">
+        <div class="card-grid" id="grid-1">
+
+            <div class="card-block">
+                <div class="id-card">
+                    <div class="header">
+                        <div class="company-name" contenteditable="true">ফুটমার্ক ফুটওয়্যার লিমিটেড</div>
+                        <div class="company-address" contenteditable="true">৫৯/১, কর্ণপাড়া, সাভার, ঢাকা</div>
+                    </div>
+                    <div class="title-bar">
+                        <span class="title-text">পরিচয়পত্র</span>
+                    </div>
+                    
+                    <div class="photo-box" onclick="triggerUpload('file1')">
+                        <span class="photo-text" id="text-file1">ছবি দিন</span>
+                        <img id="img-file1" src="" alt="Photo">
+                        <input type="file" id="file1" class="file-input" accept="image/*" onchange="previewCardImage(this, 'img-file1', 'text-file1')">
+                    </div>
+                    
+                    <table class="info-table">
+                        <tr><td class="label">আইডি কার্ড নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">লাইন নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">নাম</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">বিভাগ/শাখা</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">পদবী</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">মোবাইল নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                    </table>
+                    <div class="footer-signatures">
+                        <div class="sig-left">গ্রহণকারীর স্বাক্ষর</div>
+                        <div class="sig-right">মালিক/ব্যবস্থাপকের স্বাক্ষর</div>
+                    </div>
+                </div>
+                <div class="card-label"></div>
+            </div>
+
+            <div class="card-block">
+                <div class="id-card">
+                    <table class="back-info-table">
+                        <tr>
+                            <td class="back-label">জাতীয় পরিচয়পত্র</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">রক্তের গ্রুপ</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr>
+                            <td class="back-label">জরুরী মোবাইল নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">ই-মেইল</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr>
+                            <td class="back-label">ওয়েব সাইট</td><td class="colon">:</td><td class="value" contenteditable="true" style="font-size:6pt;">www.footmarkbd.com</td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">ফোন নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr><td class="back-label">স্থায়ী ঠিকানা</td><td class="colon">:</td><td class="value" colspan="4" contenteditable="true"></td></tr>
+                        <tr><td class="back-label">মেয়াদ</td><td class="colon">:</td><td class="value" colspan="4">পরবর্তী নির্দেশ না দেয়া পর্যন্ত বলবৎ থাকবে।</td></tr>
+                    </table>
+                    <div class="return-section">
+                        <div class="return-title">যদি কার্ডটি হারানো যায় তাহলে নিম্ন ঠিকানায় ফেরত প্রদানের জন্য অনুরোধ করা হলো।</div>
+                        <div class="return-company" contenteditable="true">ফুটমার্ক ফুটওয়্যার লিমিটেড</div>
+                        <div class="return-address" contenteditable="true">৫৯/১, কর্ণপাড়া, সাভার, ঢাকা</div>
+                    </div>
+                    <div class="bottom-banner">
+                        পরিচয় পত্রটি হারিয়ে গেলে তাৎক্ষনিক ব্যবস্থাপনা কর্তৃপক্ষকে জানাতে হবে।
+                    </div>
+                </div>
+                <div class="card-label"></div>
+            </div>
+
+            <div class="card-block">
+                <div class="id-card">
+                    <div class="header">
+                        <div class="company-name" contenteditable="true">ফুটমার্ক ফুটওয়্যার লিমিটেড</div>
+                        <div class="company-address" contenteditable="true">৫৯/১, কর্ণপাড়া, সাভার, ঢাকা</div>
+                    </div>
+                    <div class="title-bar">
+                        <span class="title-text">পরিচয়পত্র</span>
+                    </div>
+                    
+                    <div class="photo-box" onclick="triggerUpload('file2')">
+                        <span class="photo-text" id="text-file2">ছবি দিন</span>
+                        <img id="img-file2" src="" alt="Photo">
+                        <input type="file" id="file2" class="file-input" accept="image/*" onchange="previewCardImage(this, 'img-file2', 'text-file2')">
+                    </div>
+                    
+                    <table class="info-table">
+                        <tr><td class="label">আইডি কার্ড নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">লাইন নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">নাম</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">বিভাগ/শাখা</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">পদবী</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">মোবাইল নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                    </table>
+                    <div class="footer-signatures">
+                        <div class="sig-left">গ্রহণকারীর স্বাক্ষর</div>
+                        <div class="sig-right">মালিক/ব্যবস্থাপকের স্বাক্ষর</div>
+                    </div>
+                </div>
+                <div class="card-label"></div>
+            </div>
+
+            <div class="card-block">
+                <div class="id-card">
+                    <table class="back-info-table">
+                        <tr>
+                            <td class="back-label">জাতীয় পরিচয়পত্র</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">রক্তের গ্রুপ</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr>
+                            <td class="back-label">জরুরী মোবাইল নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">ই-মেইল</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr>
+                            <td class="back-label">ওয়েব সাইট</td><td class="colon">:</td><td class="value" contenteditable="true" style="font-size:6pt;">www.footmarkbd.com</td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">ফোন নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr><td class="back-label">স্থায়ী ঠিকানা</td><td class="colon">:</td><td class="value" colspan="4" contenteditable="true"></td></tr>
+                        <tr><td class="back-label">মেয়াদ</td><td class="colon">:</td><td class="value" colspan="4">পরবর্তী নির্দেশ না দেয়া পর্যন্ত বলবৎ থাকবে।</td></tr>
+                    </table>
+                    <div class="return-section">
+                        <div class="return-title">যদি কার্ডটি হারানো যায় তাহলে নিম্ন ঠিকানায় ফেরত প্রদানের জন্য অনুরোধ করা হলো।</div>
+                        <div class="return-company" contenteditable="true">ফুটমার্ক ফুটওয়্যার লিমিটেড</div>
+                        <div class="return-address" contenteditable="true">৫৯/১, কর্ণপাড়া, সাভার, ঢাকা</div>
+                    </div>
+                    <div class="bottom-banner">
+                        পরিচয় পত্রটি হারিয়ে গেলে তাৎক্ষনিক ব্যবস্থাপনা কর্তৃপক্ষকে জানাতে হবে।
+                    </div>
+                </div>
+                <div class="card-label"></div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    let cardCount = 2; // বর্তমান কার্ডের জোড়া সংখ্যা ট্র্যাক রাখার জন্য
+    let pageCount = 1; // বর্তমান পেজ সংখ্যা
+
+    function triggerUpload(inputId) {
+        document.getElementById(inputId).click();
+    }
+
+    function previewCardImage(input, imgElementId, textElementId) {
+        if (input.files && input.files[0]) {
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var img = document.getElementById(imgElementId);
+                img.src = e.target.result;
+                img.style.display = 'block';
+                document.getElementById(textElementId).style.display = 'none';
+            }
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    // ফন্ট ড্রপডাউন পরিবর্তনের ফাংশন
+    function changeGlobalFont(fontValue) {
+        document.body.style.fontFamily = fontValue;
+    }
+
+    // অটোমেটিক নতুন পেজ এবং আইডি কার্ড তৈরির ডায়নামিক ফাংশন
+    function addNewIdCardPair() {
+        cardCount++;
+        
+        // প্রতি পেজে সর্বোচ্চ ২টি জোড়া (অর্থাৎ ৪টি ব্লক বা ২টি কমপ্লিট কার্ড সেট) থাকতে পারবে
+        let currentGrid = document.getElementById(`grid-${pageCount}`);
+        let totalBlocksInCurrentPage = currentGrid.children.length;
+
+        // যদি বর্তমান পেজে ৪টি ব্লক (২টি সম্মুখ ও ২টি বিপরীত) পূর্ণ হয়ে যায়, তবে নতুন পেজ তৈরি হবে
+        if (totalBlocksInCurrentPage >= 4) {
+            pageCount++;
+            
+            // নতুন A4 পেজ কন্টেইনার তৈরি
+            let newPage = document.createElement('div');
+            newPage.className = 'page-container';
+            newPage.id = `page-${pageCount}`;
+            
+            // নতুন গ্রিড লেআউট তৈরি
+            let newGrid = document.createElement('div');
+            newGrid.className = 'card-grid';
+            newGrid.id = `grid-${pageCount}`;
+            
+            newPage.appendChild(newGrid);
+            document.getElementById('pagesWrapper').appendChild(newPage);
+            currentGrid = newGrid;
+        }
+
+        // ১ম রো এর নিচের ড্যাশ বর্ডার হ্যান্ডেল করার লজিক
+        if (currentGrid.children.length === 0) {
+            // নতুন পেজের প্রথম জোড়া কার্ডের নিচে বর্ডার ড্যাশ ক্লাস যুক্ত হবে
+            var borderClass = 'border-bottom-dash';
+        } else {
+            var borderClass = '';
+        }
+
+        // নতুন সম্মুখ ও বিপরীত ভাগ তৈরি করে কন্টেইনারে পুশ করা
+        let fileId = `file_dynamic_${cardCount}`;
+        let imgId = `img_dynamic_${cardCount}`;
+        let textId = `text_dynamic_${cardCount}`;
+
+        let cardPairHtml = `
+            <div class="card-block ${borderClass}">
+                <div class="id-card">
+                    <div class="header">
+                        <div class="company-name" contenteditable="true">ফুটমার্ক ফুটওয়্যার লিমিটেড</div>
+                        <div class="company-address" contenteditable="true">৫৯/১, কর্ণপাড়া, সাভার, ঢাকা</div>
+                    </div>
+                    <div class="title-bar">
+                        <span class="title-text">পরিচয়পত্র</span>
+                    </div>
+                    
+                    <div class="photo-box" onclick="triggerUpload('${fileId}')">
+                        <span class="photo-text" id="${textId}">ছবি দিন</span>
+                        <img id="${imgId}" src="" alt="Photo">
+                        <input type="file" id="${fileId}" class="file-input" accept="image/*" onchange="previewCardImage(this, '${imgId}', '${textId}')">
+                    </div>
+                    
+                    <table class="info-table">
+                        <tr><td class="label">আইডি কার্ড নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">লাইন নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">নাম</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">বিভাগ/শাখা</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">পদবী</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                        <tr><td class="label">মোবাইল নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td></tr>
+                    </table>
+                    <div class="footer-signatures">
+                        <div class="sig-left">গ্রহণকারীর স্বাক্ষর</div>
+                        <div class="sig-right">মালিক/ব্যবস্থাপকের স্বাক্ষর</div>
+                    </div>
+                </div>
+                <div class="card-label"></div>
+            </div>
+
+            <div class="card-block ${borderClass}">
+                <div class="id-card">
+                    <table class="back-info-table">
+                        <tr>
+                            <td class="back-label">জাতীয় পরিচয়পত্র</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">রক্তের গ্রুপ</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr>
+                            <td class="back-label">জরুরী মোবাইল নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">ই-মেইল</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr>
+                            <td class="back-label">ওয়েব সাইট</td><td class="colon">:</td><td class="value" contenteditable="true" style="font-size:6pt;">www.footmarkbd.com</td>
+                            <td class="back-label" style="width:12mm; padding-left:2px;">ফোন নং</td><td class="colon">:</td><td class="value" contenteditable="true"></td>
+                        </tr>
+                        <tr><td class="back-label">স্থায়ী ঠিকানা</td><td class="colon">:</td><td class="value" colspan="4" contenteditable="true"></td></tr>
+                        <tr><td class="back-label">মেয়াদ</td><td class="colon">:</td><td class="value" colspan="4">পরবর্তী নির্দেশ না দেয়া পর্যন্ত বলবৎ থাকবে।</td></tr>
+                    </table>
+                    <div class="return-section">
+                        <div class="return-title">যদি কার্ডটি হারানো যায় তাহলে নিম্ন ঠিকানায় ফেরত প্রদানের জন্য অনুরোধ করা হলো।</div>
+                        <div class="return-company" contenteditable="true">ফুটমার্ক ফুটওয়্যার লিমিটেড</div>
+                        <div class="return-address" contenteditable="true">৫৯/১, কর্ণপাড়া, সাভার, ঢাকা</div>
+                    </div>
+                    <div class="bottom-banner">
+                        পরিচয় পত্রটি হারিয়ে গেলে তাৎক্ষনিক ব্যবস্থাপনা কর্তৃপক্ষকে জানাতে হবে।
+                    </div>
+                </div>
+                <div class="card-label"></div>
+            </div>
+        `;
+        
+        currentGrid.insertAdjacentHTML('beforeend', cardPairHtml);
+    }
+</script>
+
+</body>
+</html>
